@@ -1,3 +1,4 @@
+# 이 파일은 API 요청/응답 데이터 계약을 Pydantic schema로 정의한다.
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -37,3 +38,31 @@ class TranscriptIngestResponse(BaseModel):
     chunk_count: int
     # 생성된 claim 개수.
     claim_count: int
+    # 생성된 guidance 후보 개수.
+    guidance_count: int = 0
+
+
+# 이 모델은 guidance row를 API나 MCP 응답에서 보여줄 때 사용할 수 있는 최소 데이터 계약이다.
+# 지금 단계에서는 DB 저장 구조를 설명하기 위한 schema이며, 별도 조회 API는 아직 만들지 않는다.
+class GuidanceRead(BaseModel):
+    id: int
+    company_id: int
+    call_id: int
+    chunk_id: int
+    claim_id: int
+    source_quarter: str
+    target_quarter: str | None = None
+    target_period: str | None = None
+    metric: str | None = None
+    source_text: str
+    target_value: str | None = None
+    value_unit: str | None = None
+    direction: str | None = None
+    confidence: float
+
+
+# 이 모델은 guidance.source_text embedding 저장 결과를 보여줄 때 사용할 수 있는 최소 schema다.
+class GuidanceEmbeddingRead(BaseModel):
+    id: int
+    guidance_id: int
+    embedding_model: str

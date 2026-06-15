@@ -7,3 +7,6 @@ __pycache__/
 backend/.env
 .vscode/
 *.session.sql
+
+# Annotation (auto-generated)
+.annotation/

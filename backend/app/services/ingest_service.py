@@ -1,3 +1,4 @@
+# 이 파일은 TranscriptIngestRequest를 실제 DB 테이블에 저장하는 service를 담당한다.
 """Transcript ingest 저장 service.
 
 이 파일은 FastAPI endpoint와 MCP tool이 함께 재사용할 저장 서비스를 담는다.
@@ -7,10 +8,11 @@ router는 HTTP 요청 입구 역할만 하고, 실제 DB 저장 흐름은 이 se
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Chunk, Claim, Company, EarningsCall, Transcript
+from app.models import Chunk, Claim, Company, EarningsCall, Guidance, Transcript
 from app.schemas import TranscriptIngestRequest, TranscriptIngestResponse
 from app.services.chunker import chunk_transcript
 from app.services.claim_extractor import extract_claims
+from app.services.guidance_extractor import extract_guidance_candidates
 
 
 def ingest_transcript_payload(
@@ -61,6 +63,7 @@ def ingest_transcript_payload(
         # raw_text를 chunk로 자르고, 각 chunk에서 claim 후보를 뽑아 같은 트랜잭션에 저장한다.
         chunk_data_list = chunk_transcript(payload.raw_text)
         claim_count = 0
+        guidance_count = 0
         for chunk_data in chunk_data_list:
             chunk = Chunk(
                 transcript_id=transcript.id,
@@ -87,7 +90,33 @@ def ingest_transcript_payload(
                     confidence=claim_data["confidence"],
                 )
                 db.add(claim)
+                db.flush()
                 claim_count += 1
+
+                # guidance는 claims 중 실제 실적과 비교 가능한 미래 전망만 한 번 더 정제한 데이터다.
+                # RAG 구현이 아니라, RAG 전에 비교 리포트용 근거를 정규화해 두는 단계다.
+                guidance_data_list = extract_guidance_candidates(
+                    claim=claim,
+                    source_quarter=earnings_call.quarter,
+                )
+                for guidance_data in guidance_data_list:
+                    guidance = Guidance(
+                        company_id=company.id,
+                        call_id=earnings_call.id,
+                        chunk_id=chunk.id,
+                        claim_id=claim.id,
+                        source_quarter=guidance_data["source_quarter"],
+                        target_quarter=guidance_data["target_quarter"],
+                        target_period=guidance_data["target_period"],
+                        metric=guidance_data["metric"],
+                        source_text=guidance_data["source_text"],
+                        target_value=guidance_data["target_value"],
+                        value_unit=guidance_data["value_unit"],
+                        direction=guidance_data["direction"],
+                        confidence=guidance_data["confidence"],
+                    )
+                    db.add(guidance)
+                    guidance_count += 1
 
         chunk_count = len(chunk_data_list)
 
@@ -104,6 +133,7 @@ def ingest_transcript_payload(
             transcript_id=transcript_id,
             chunk_count=chunk_count,
             claim_count=claim_count,
+            guidance_count=guidance_count,
         )
     except Exception:
         db.rollback()

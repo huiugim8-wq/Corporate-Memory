@@ -1,3 +1,4 @@
+# 이 파일은 Corporate Memory MVP의 SQLAlchemy ORM 테이블 모델을 정의한다.
 from datetime import UTC, date, datetime
 
 from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text
@@ -123,6 +124,63 @@ class Claim(Base):
     direction: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # confidence는 규칙 기반 추출 결과에 대한 임시 신뢰도다.
     confidence: Mapped[float] = mapped_column(Float, default=0.7)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+# guidance 테이블: claims 중 실제 실적과 비교 가능한 미래 전망만 따로 저장한다.
+# claims는 중요한 주장 전체이고, guidance는 그중 비교 리포트에 쓸 수 있는 전망성 주장이다.
+class Guidance(Base):
+    __tablename__ = "guidance"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # companies.id를 참조해서 어떤 회사의 guidance인지 연결한다.
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    # earnings_calls.id를 참조해서 이 guidance가 나온 어닝콜을 연결한다.
+    call_id: Mapped[int] = mapped_column(ForeignKey("earnings_calls.id"), index=True)
+    # chunks.id를 참조해서 원문 근거 chunk를 추적한다.
+    chunk_id: Mapped[int] = mapped_column(ForeignKey("chunks.id"), index=True)
+    # claims.id를 참조해서 어떤 claim이 guidance로 승격되었는지 추적한다.
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"), index=True)
+    # source_quarter는 guidance를 말한 어닝콜 분기다. 예: "2025 Q1"
+    source_quarter: Mapped[str] = mapped_column(String(50))
+    # target_quarter는 guidance가 예측한 대상 분기다. 불명확하면 None으로 둔다.
+    target_quarter: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # target_period는 next quarter, full year 같은 원문 기간 표현이다.
+    target_period: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # metric은 revenue, EPS, margin 같은 비교 지표다. 초기에는 revenue 중심이다.
+    metric: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # source_text는 guidance 판단의 실제 근거 문장이다.
+    source_text: Mapped[str] = mapped_column(Text)
+    # target_value는 숫자 guidance가 있을 때 저장할 값이다. 초기 규칙에서는 보통 None이다.
+    target_value: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # value_unit은 billion_usd, million_usd, percent 같은 단위다.
+    value_unit: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # direction은 increase, decrease, stable, unknown 같은 방향성이다.
+    direction: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # confidence는 규칙 기반 guidance 추출 결과에 대한 임시 신뢰도다.
+    confidence: Mapped[float] = mapped_column(Float, default=0.7)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+# guidance_embeddings 테이블: guidance.source_text의 embedding 저장 기반이다.
+# 지금은 pgvector 실제 적용 전이므로 embedding을 직렬화된 텍스트로 저장한다.
+# 나중에 pgvector를 적용하면 embedding 컬럼을 pgvector.sqlalchemy.Vector로 바꾸는 migration이 필요하다.
+class GuidanceEmbedding(Base):
+    __tablename__ = "guidance_embeddings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # guidance.id를 참조해서 어떤 guidance 문장의 embedding인지 연결한다.
+    guidance_id: Mapped[int] = mapped_column(ForeignKey("guidance.id"), index=True)
+    # embedding은 source_text를 vector로 바꾼 값이다. 현재는 JSON 문자열 형태로 보관한다.
+    embedding: Mapped[str] = mapped_column(Text)
+    # embedding_model은 어떤 모델로 만든 vector인지 추적하기 위해 저장한다.
+    embedding_model: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
