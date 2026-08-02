@@ -1,194 +1,96 @@
-# Corporate Memory Skeleton
+# Earnings Call Analyzer
 
-이 repo는 Corporate Memory 1차 MVP를 처음부터 따라 만들기 위한 백엔드 skeleton이다.
+기업의 어닝콜 원문을 발화 구간과 화자 단위로 나누고, 가이던스·수요·공급·매출·마진·위험에 관한 핵심 발언을 구조화해 저장하는 백엔드 MVP입니다.
 
-지금 상태는 완성된 MVP가 아니다. 현재는 FastAPI 기본 앱, `/health`, 그리고 앞으로 채울 파일 자리만 준비되어 있다.
+현재 구현은 PostgreSQL 기반 수집 파이프라인이며, 저장된 기업·어닝콜·발언·주장 관계를 이후 그래프 DB 시각화로 확장하는 것을 목표로 합니다.
 
-## MVP Scope
+## 현재 구현
 
-나중에 만들 1차 MVP 범위는 아래까지만이다.
+| 영역 | 내용 |
+| --- | --- |
+| API | FastAPI 앱, `GET /health`, `POST /ingest/transcript` |
+| Chunking | Prepared Remarks / Q&A 구간과 화자 기준으로 transcript 분할 |
+| Claim Extraction | 규칙으로 guidance·risk·demand·supply·revenue·margin 후보 추출 |
+| Persistence | SQLAlchemy와 PostgreSQL을 사용한 기업·어닝콜·원문·chunk·claim 저장 |
+| Reuse Boundary | HTTP 라우터와 저장 서비스를 분리 |
 
-```text
-더미 NVIDIA Transcript 입력
-        |
-        v
-section / speaker 기준 chunking
-        |
-        v
-규칙 기반 claim 추출
-        |
-        v
-companies / earnings_calls / transcripts / chunks / claims 저장
+## 처리 흐름
+
+```mermaid
+flowchart LR
+  Transcript["Earnings Call Transcript"] --> Chunk["Section·Speaker Chunking"]
+  Chunk --> Claim["Rule-based Claim Extraction"]
+  Claim --> DB["PostgreSQL"]
+  DB --> Graph["Graph DB·Visualization (Next)"]
 ```
 
-지금 하지 않는 것:
+## 데이터 구조
 
 ```text
-MCP
-RAG
-LangGraph
-pgvector
-OpenAI API
-프론트엔드
-관리자 화면
-Trust Score
+Company
+  └── Earnings Call
+        └── Transcript
+              └── Chunk
+                    └── Claim
 ```
 
-## Current State
+Claim에는 주제, 유형, 원문 문장, 대상 기간, 지표, 방향성과 신뢰도를 저장할 수 있도록 구성했습니다.
 
-현재 001 RESET 상태에서는 아래만 확인한다.
-
-```text
-FastAPI 앱이 켜진다.
-GET /health가 {"status":"ok"}를 반환한다.
-기본 포트는 8000이다.
-Python 3.12 + backend/.venv 기준으로 실행한다.
-```
-
-DB 저장, chunking, claim extraction은 아직 구현하지 않는다.
-
-가상환경 기준:
-
-```text
-프로젝트 실행 기준은 backend/.venv 하나로 고정한다.
-루트 .venv가 있더라도 이 프로젝트 실행 기준으로 사용하지 않는다.
-backend/.venv는 Python 3.12.x를 사용해야 한다.
-현재 확인 기준은 Python 3.12.13이다.
-```
-
-에디터 Python interpreter 기준:
-
-```text
-VS Code/Codex 에디터의 Python interpreter는 backend/.venv/bin/python을 선택한다.
-화면에 .venv (3.13.13)이 보이면 잘못 선택된 interpreter다.
-올바른 확인 명령은 backend/.venv/bin/python --version 이다.
-기대값은 Python 3.12.x다.
-```
-
-## Backend Structure
+## 저장소 구조
 
 ```text
 backend/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py
-│   ├── db.py
-│   ├── models.py
-│   ├── schemas.py
-│   ├── routers/
-│   │   ├── __init__.py
-│   │   └── ingest.py
+│   ├── main.py                    FastAPI 시작점
+│   ├── db.py                      DB 연결과 세션
+│   ├── models.py                  SQLAlchemy 모델
+│   ├── schemas.py                 요청·응답 스키마
+│   ├── routers/ingest.py          Transcript 수집 API
 │   └── services/
-│       ├── __init__.py
-│       ├── chunker.py
-│       └── claim_extractor.py
+│       ├── chunker.py             구간·화자 기준 분할
+│       ├── claim_extractor.py     규칙 기반 주장 추출
+│       └── ingest_service.py      수집과 저장 흐름
 ├── data/
-│   └── nvidia_transcript.txt
 └── requirements.txt
 ```
 
-## File Roles
+## 로컬 실행
 
-```text
-backend/app/main.py
-- FastAPI 앱 시작점
-- 지금은 /health만 확인
-
-backend/app/routers/ingest.py
-- 나중에 POST /ingest/transcript를 채울 자리
-- 지금은 0 count skeleton 응답만 반환
-
-backend/app/db.py
-- 002에서 DB 연결 코드를 채울 자리
-
-backend/app/models.py
-- 003에서 SQLAlchemy 테이블 모델을 채울 자리
-
-backend/app/schemas.py
-- 요청/응답 Pydantic schema 최소 skeleton
-
-backend/app/services/chunker.py
-- 006에서 transcript chunking 규칙을 채울 자리
-
-backend/app/services/claim_extractor.py
-- 008에서 claim 추출 규칙을 채울 자리
-
-backend/data/nvidia_transcript.txt
-- 더미 NVIDIA transcript 원문을 둘 자리
-```
-
-## Run Locally
-
-처음 실행은 `backend` 폴더에서 한다.
+요구 환경: Python 3.12, PostgreSQL
 
 ```bash
 cd backend
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+export DATABASE_URL="postgresql+psycopg://localhost:5432/corporate_memory"
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-버전 확인:
-
-```bash
-python --version
-```
-
-기대값:
-
-```text
-Python 3.12.x
-```
-
-다른 터미널에서 확인:
+확인:
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-기대 응답:
+예상 응답:
 
 ```json
 {"status":"ok"}
 ```
 
-API 문서:
+API 문서는 `http://localhost:8000/docs`에서 확인할 수 있습니다.
 
-```text
-http://localhost:8000/docs
-```
+## 현재 범위
 
-상단 title은 `Corporate Memory Skeleton`이어야 한다.
+- 영어 NVIDIA 예시 transcript와 정해진 화자 목록을 기준으로 합니다.
+- Claim 추출은 LLM이 아닌 키워드 규칙 기반입니다.
+- 그래프 DB와 시각화 UI는 아직 구현 범위에 포함되지 않았습니다.
+- 현재 단계의 목적은 원문을 관계가 있는 데이터로 안정적으로 구조화하는 것입니다.
 
-8000번 포트가 이미 사용 중일 때만 임시로 8001을 쓴다.
+## 다음 단계
 
-```bash
-python -m uvicorn app.main:app --reload --port 8001
-```
-
-## Next Step
-
-다음 작업은 `002: DB 연결 skeleton 채우기`다.
-
-## 002 DB Connection
-
-002는 PostgreSQL 연결 준비 단계다. 아직 테이블 생성이나 데이터 저장은 하지 않는다.
-
-FastAPI는 `DATABASE_URL` 값을 읽어 PostgreSQL 접속 주소를 준비한다.
-
-예시:
-
-```text
-DATABASE_URL=postgresql+psycopg://localhost:5432/corporate_memory
-```
-
-의미:
-
-```text
-postgresql+psycopg: SQLAlchemy가 psycopg 드라이버로 PostgreSQL에 연결
-localhost:5432: 로컬 PostgreSQL 주소와 포트
-corporate_memory: 사용할 데이터베이스 이름
-```
-
-이 값은 `.env.example`을 참고해서 실제 `.env` 또는 환경변수로 설정한다.
+1. 화자와 section 인식 규칙 일반화
+2. Claim 추출 평가 기준과 테스트 데이터 추가
+3. PostgreSQL 데이터를 그래프 구조로 변환
+4. 기업·기간·주제별 관계를 탐색하는 그래프 시각화
